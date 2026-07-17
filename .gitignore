@@ -1,0 +1,7 @@
+# Backend dependencies and environment values
+backend/node_modules/
+backend/.env
+
+# Future frontend dependencies and environment values
+frontend/node_modules/
+frontend/.env
