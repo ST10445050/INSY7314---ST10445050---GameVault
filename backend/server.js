@@ -1,21 +1,23 @@
-// Load values from the .env file
-require("dotenv").config();
-
-// Import Express
+// Import required packages
 const express = require("express");
+const dotenv = require("dotenv");
+
+// Load environment variables from the .env file
+dotenv.config();
 
 // Create the Express application
 const app = express();
 
-// Allow the server to receive JSON request bodies
+// Enable JSON request-body processing
 app.use(express.json());
 
-// Get configuration values from .env
-const PORT = process.env.PORT || 3000;
+// Retrieve configuration values with fallback values
+const PORT = Number(process.env.PORT) || 3000;
 const APP_NAME = process.env.APP_NAME || "GameVault API";
 const NODE_ENV = process.env.NODE_ENV || "development";
 
-// Temporary in-memory game collection
+// Temporary in-memory games collection
+// This data resets whenever the server restarts
 let games = [
   {
     id: 1,
@@ -23,7 +25,8 @@ let games = [
     genre: "Sandbox",
     platform: "PC",
     releaseYear: 2011,
-    rating: 9
+    ageRating: 10,
+    available: true
   },
   {
     id: 2,
@@ -31,7 +34,8 @@ let games = [
     genre: "Action Adventure",
     platform: "PlayStation",
     releaseYear: 2013,
-    rating: 10
+    ageRating: 18,
+    available: false
   },
   {
     id: 3,
@@ -39,95 +43,121 @@ let games = [
     genre: "Racing",
     platform: "Xbox",
     releaseYear: 2021,
-    rating: 9
+    ageRating: 3,
+    available: true
   }
 ];
 
 // Root route
 app.get("/", (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
-    message: `Welcome to the ${APP_NAME}`,
+    message: `Welcome to ${APP_NAME}`,
+    application: APP_NAME,
     environment: NODE_ENV
   });
 });
 
 // About route
 app.get("/about", (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     application: APP_NAME,
-    description: "A backend API for managing a collection of video games.",
-    version: "1.0.0"
+    description:
+      "GameVault is an API used to manage and access information about video games.",
+    purpose:
+      "The application allows users to view games and add new games to a temporary collection.",
+    developmentStage: "Learning Unit 1 - Initial API development"
   });
 });
 
 // Health-check route
 app.get("/health", (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
-    status: "Server is healthy",
-    timestamp: new Date().toISOString()
+    status: "Healthy",
+    application: APP_NAME,
+    environment: NODE_ENV,
+    dateTime: new Date().toISOString()
   });
 });
 
-// GET all games
+// Retrieve all games
 app.get("/api/games", (req, res) => {
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
+    message: "Games retrieved successfully.",
     count: games.length,
     data: games
   });
 });
 
-// GET one game by ID
+// Retrieve one game by ID
 app.get("/api/games/:id", (req, res) => {
-  const id = Number(req.params.id);
+  const gameId = Number(req.params.id);
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isInteger(gameId) || gameId <= 0) {
     return res.status(400).json({
       success: false,
       message: "The game ID must be a positive whole number."
     });
   }
 
-  const game = games.find((item) => item.id === id);
+  const game = games.find((item) => item.id === gameId);
 
   if (!game) {
     return res.status(404).json({
       success: false,
-      message: `Game with ID ${id} was not found.`
+      message: `Game with ID ${gameId} was not found.`
     });
   }
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
+    message: "Game retrieved successfully.",
     data: game
   });
 });
 
-// POST a new game
+// Add a new game
 app.post("/api/games", (req, res) => {
-  const { title, genre, platform, releaseYear, rating } = req.body;
+  const {
+    title,
+    genre,
+    platform,
+    releaseYear,
+    ageRating,
+    available
+  } = req.body;
 
-  if (
-    typeof title !== "string" ||
-    title.trim() === "" ||
-    typeof genre !== "string" ||
-    genre.trim() === "" ||
-    typeof platform !== "string" ||
-    platform.trim() === ""
-  ) {
+  // Validate required text fields
+  if (typeof title !== "string" || title.trim() === "") {
     return res.status(400).json({
       success: false,
-      message: "Title, genre and platform are required."
+      message: "Title is required and must contain valid text."
     });
   }
 
+  if (typeof genre !== "string" || genre.trim() === "") {
+    return res.status(400).json({
+      success: false,
+      message: "Genre is required and must contain valid text."
+    });
+  }
+
+  if (typeof platform !== "string" || platform.trim() === "") {
+    return res.status(400).json({
+      success: false,
+      message: "Platform is required and must contain valid text."
+    });
+  }
+
+  // Convert numeric values
   const numericReleaseYear = Number(releaseYear);
-  const numericRating = Number(rating);
+  const numericAgeRating = Number(ageRating);
   const currentYear = new Date().getFullYear();
 
+  // Validate release year
   if (
     !Number.isInteger(numericReleaseYear) ||
     numericReleaseYear < 1950 ||
@@ -135,162 +165,82 @@ app.post("/api/games", (req, res) => {
   ) {
     return res.status(400).json({
       success: false,
-      message: `Release year must be between 1950 and ${currentYear + 5}.`
+      message: `Release year must be a whole number between 1950 and ${
+        currentYear + 5
+      }.`
     });
   }
 
+  // Validate age rating
   if (
-    !Number.isFinite(numericRating) ||
-    numericRating < 0 ||
-    numericRating > 10
+    !Number.isInteger(numericAgeRating) ||
+    numericAgeRating < 0 ||
+    numericAgeRating > 18
   ) {
     return res.status(400).json({
       success: false,
-      message: "Rating must be a number between 0 and 10."
+      message: "Age rating must be a whole number between 0 and 18."
     });
   }
 
+  // Validate availability
+  if (typeof available !== "boolean") {
+    return res.status(400).json({
+      success: false,
+      message: "Available must be either true or false."
+    });
+  }
+
+  // Prevent duplicate game titles
+  const duplicateGame = games.find(
+    (game) => game.title.toLowerCase() === title.trim().toLowerCase()
+  );
+
+  if (duplicateGame) {
+    return res.status(409).json({
+      success: false,
+      message: "A game with this title already exists."
+    });
+  }
+
+  // Generate the next unique ID
+  const nextId =
+    games.length === 0
+      ? 1
+      : Math.max(...games.map((game) => game.id)) + 1;
+
   const newGame = {
-    id:
-      games.length === 0
-        ? 1
-        : Math.max(...games.map((game) => game.id)) + 1,
+    id: nextId,
     title: title.trim(),
     genre: genre.trim(),
     platform: platform.trim(),
     releaseYear: numericReleaseYear,
-    rating: numericRating
+    ageRating: numericAgeRating,
+    available
   };
 
   games.push(newGame);
 
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
     message: "Game added successfully.",
     data: newGame
   });
 });
 
-// PUT to update an existing game
-app.put("/api/games/:id", (req, res) => {
-  const id = Number(req.params.id);
-
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: "The game ID must be a positive whole number."
-    });
-  }
-
-  const gameIndex = games.findIndex((game) => game.id === id);
-
-  if (gameIndex === -1) {
-    return res.status(404).json({
-      success: false,
-      message: `Game with ID ${id} was not found.`
-    });
-  }
-
-  const { title, genre, platform, releaseYear, rating } = req.body;
-
-  if (
-    typeof title !== "string" ||
-    title.trim() === "" ||
-    typeof genre !== "string" ||
-    genre.trim() === "" ||
-    typeof platform !== "string" ||
-    platform.trim() === ""
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Title, genre and platform are required."
-    });
-  }
-
-  const numericReleaseYear = Number(releaseYear);
-  const numericRating = Number(rating);
-  const currentYear = new Date().getFullYear();
-
-  if (
-    !Number.isInteger(numericReleaseYear) ||
-    numericReleaseYear < 1950 ||
-    numericReleaseYear > currentYear + 5
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: `Release year must be between 1950 and ${currentYear + 5}.`
-    });
-  }
-
-  if (
-    !Number.isFinite(numericRating) ||
-    numericRating < 0 ||
-    numericRating > 10
-  ) {
-    return res.status(400).json({
-      success: false,
-      message: "Rating must be a number between 0 and 10."
-    });
-  }
-
-  const updatedGame = {
-    id,
-    title: title.trim(),
-    genre: genre.trim(),
-    platform: platform.trim(),
-    releaseYear: numericReleaseYear,
-    rating: numericRating
-  };
-
-  games[gameIndex] = updatedGame;
-
-  res.status(200).json({
-    success: true,
-    message: "Game updated successfully.",
-    data: updatedGame
-  });
-});
-
-// DELETE a game
-app.delete("/api/games/:id", (req, res) => {
-  const id = Number(req.params.id);
-
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({
-      success: false,
-      message: "The game ID must be a positive whole number."
-    });
-  }
-
-  const gameIndex = games.findIndex((game) => game.id === id);
-
-  if (gameIndex === -1) {
-    return res.status(404).json({
-      success: false,
-      message: `Game with ID ${id} was not found.`
-    });
-  }
-
-  const deletedGame = games.splice(gameIndex, 1)[0];
-
-  res.status(200).json({
-    success: true,
-    message: "Game deleted successfully.",
-    data: deletedGame
-  });
-});
-
-// Handle routes that do not exist
+// Handle invalid routes
 app.use((req, res) => {
-  res.status(404).json({
+  return res.status(404).json({
     success: false,
-    message: "The requested route was not found."
+    message: "The requested route does not exist."
   });
 });
 
 // Start the server
 app.listen(PORT, () => {
-  console.log(`${APP_NAME} is running.`);
+  console.log("----------------------------------------");
+  console.log(`${APP_NAME} started successfully.`);
   console.log(`Environment: ${NODE_ENV}`);
-  console.log(`Server address: http://localhost:${PORT}`);
+  console.log(`Server URL: http://localhost:${PORT}`);
+  console.log("----------------------------------------");
 });
